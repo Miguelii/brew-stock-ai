@@ -353,7 +353,7 @@ The build step is required because CI uses `pnpm start` (production server). `.n
 
 ### `.github/workflows/e2e-yahoo.yml` (Yahoo Contract)
 
-Runs the live Yahoo contract test (`pnpm e2e:yahoo`) on pull requests, on a daily cron (06:00 UTC) and on `workflow_dispatch`. It does not run on push to `main`. See [Live Yahoo contract test](#live-yahoo-contract-test).
+Runs the live Yahoo contract test (`pnpm e2e:yahoo`) on pull requests, on a daily cron (06:00 UTC) and on `workflow_dispatch`. It does not run on push to `main`. On scheduled and manual runs it passes the real `NEXT_SUPABASE_URL` and `NEXT_SUPABASE_SERVICE_ROLE_KEY` repository secrets to the test step (empty on pull requests) so a failure is logged to the `logs` table. See [Live Yahoo contract test](#live-yahoo-contract-test).
 
 ### `.github/workflows/pr-checks.yml` (PR Checks)
 
@@ -386,7 +386,8 @@ e2e/
 │   └── mock-data.ts        # MOCK_REPORT, MOCK_STOCK_DATA, MOCK_NEWS_ITEMS, etc.
 ├── support/
 │   ├── mock-trpc.ts        # page.route() helpers for each tRPC procedure
-│   └── mock-images.ts      # page.route() for remote /_next/image requests (news photos)
+│   ├── mock-images.ts      # page.route() for remote /_next/image requests (news photos)
+│   └── yahoo-contract.reporter.ts  # Playwright reporter: logs a warn when the contract run fails
 ├── pos/                    # Page Objects: encapsulate data-testid locators per area
 │   ├── auth.po.ts
 │   ├── analysis-form.po.ts
@@ -425,6 +426,17 @@ Because it depends on Yahoo being reachable, it is isolated from the mocked suit
 - CI runs it in its own workflow (`.github/workflows/e2e-yahoo.yml`) on PRs, on a daily `schedule` and on `workflow_dispatch`. A Yahoo outage fails only that check, never the Smoke Tests or PR Checks jobs. That workflow needs no Playwright browser install (the test launches none).
 
 Assertion strategy: hard-assert fields that are reliably present for the large-cap ticker (types/keys), and assert shape-only-when-present for volatile arrays (`sigDevs`, `reports`, `insiderTransactions`) to avoid false negatives.
+
+### Failure log (`e2e/support/yahoo-contract.reporter.ts`)
+
+A custom Playwright reporter, registered next to `list` in `playwright.yahoo.config.ts`. When the run ends `failed` or `timedout` it inserts **one** `warn` row into the `logs` table (prefix `yahoo-contract`, message `N/M checks failed`), visible in the admin Logs page. It never changes the run's exit code, and a failed insert is only printed to the job output.
+
+It only writes when `GITHUB_ACTIONS === 'true'` and both `NEXT_SUPABASE_URL` and `NEXT_SUPABASE_SERVICE_ROLE_KEY` are set, so local runs and pull request runs are no-ops. The metadata holds:
+
+- `failed`: the tests that failed every attempt (`outcome() === 'unexpected'`), each with `test` (title), `error` (ANSI-stripped message, capped at 1000 chars, starting with the error class such as `HTTPError:` when it is not an assertion), `line` (spec line of the failure), `attempts` and `kind`: `contract` when an `expect` failed (Yahoo changed the payload shape) or `upstream` for anything else (HTTP errors, yahoo-finance2 validation errors, timeouts)
+- `flaky`: titles of the tests that only passed on a retry
+- `globalErrors`: errors reported outside a test (e.g. a worker crash)
+- `passed`, `total`, `runStatus`, `event`, `ref`, `runUrl` (the Actions run) and `yahooFinance2` (the installed package version)
 
 ---
 

@@ -9,5 +9,5 @@ export default defineConfig({
     workers: 1,
     timeout: 60_000,
     retries: process.env.CI ? 2 : 0,
-    reporter: [['list']],
+    reporter: [['list'], ['./e2e/support/yahoo-contract.reporter.ts']],
 })

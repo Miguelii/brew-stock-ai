@@ -20,3 +20,8 @@ jobs:
             - uses: actions/checkout@v6
             - uses: ./.github/actions/setup
             - run: pnpm e2e:yahoo
+              env:
+                  # Lets the reporter persist a warn to the logs table on failure. Left empty on
+                  # pull requests, where the failed check is already visible on the PR.
+                  NEXT_SUPABASE_URL: ${{ github.event_name != 'pull_request' && secrets.NEXT_SUPABASE_URL || '' }}
+                  NEXT_SUPABASE_SERVICE_ROLE_KEY: ${{ github.event_name != 'pull_request' && secrets.NEXT_SUPABASE_SERVICE_ROLE_KEY || '' }}

@@ -126,7 +126,9 @@ export function LogsExplorer({ logs }: Props) {
                 </CardContent>
             </Card>
 
-            <Drawer direction="right" open={open} onOpenChange={setOpen}>
+            {/* Side drawers have no handle, so handleOnly just turns off drag-to-dismiss: vaul
+                would otherwise capture every horizontal drag and text could never be selected */}
+            <Drawer direction="right" handleOnly open={open} onOpenChange={setOpen}>
                 {selected && <LogDetailDrawer log={selected} />}
             </Drawer>
         </div>
